@@ -9,7 +9,6 @@ import (
 	"github.com/fatih/color"
 	"github.com/fbsobreira/gotron-sdk/pkg/account"
 	"github.com/fbsobreira/gotron-sdk/pkg/address"
-	c "github.com/fbsobreira/gotron-sdk/pkg/common"
 	"github.com/fbsobreira/gotron-sdk/pkg/keys"
 	"github.com/fbsobreira/gotron-sdk/pkg/ledger"
 	"github.com/fbsobreira/gotron-sdk/pkg/mnemonic"
@@ -27,9 +26,8 @@ var (
 	quietImport         bool
 	recoverFromMnemonic bool
 	passphrase          string
-	ppPrompt            = fmt.Sprintf(
-		"prompt for passphrase, otherwise use default passphrase: \"`%s`\"", c.DefaultPassphrase,
-	)
+	ppPrompt            = "prompt for passphrase (new keystores also prompt on a terminal); " +
+		"otherwise the empty default passphrase is used"
 )
 
 func keysListCmd() *cobra.Command {
@@ -74,9 +72,10 @@ func keysLocationCmd() *cobra.Command {
 func keysAddCmd() *cobra.Command {
 	var scheme string
 	cmd := &cobra.Command{
-		Use:   "add <ACCOUNT_NAME>",
-		Short: "Create a new keystore key",
-		Args:  cobra.ExactArgs(1),
+		Use:         "add <ACCOUNT_NAME>",
+		Annotations: ownPassphrase(),
+		Short:       "Create a new keystore key",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("scheme") {
 				s, err := parsePQScheme(scheme)
@@ -91,7 +90,7 @@ func keysAddCmd() *cobra.Command {
 			if store.DoesNamedAccountExist(args[0]) || store.NameExists(args[0]) {
 				return fmt.Errorf("account %s already exists", args[0])
 			}
-			passphrase, err := getPassphraseWithConfirm()
+			passphrase, err := getPassphraseWithConfirm(cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -151,15 +150,16 @@ func keysMnemonicCmd() *cobra.Command {
 
 func keysRecoverMnemonicCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "recover-from-mnemonic <ACCOUNT_NAME>",
-		Short: "Recover account from mnemonic",
-		Args:  cobra.ExactArgs(1),
+		Use:         "recover-from-mnemonic <ACCOUNT_NAME>",
+		Annotations: ownPassphrase(),
+		Short:       "Recover account from mnemonic",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Account names are unique across ECDSA and PQ accounts.
 			if err := checkNewAccountName(args[0]); err != nil {
 				return err
 			}
-			passphrase, err := getPassphraseWithConfirm()
+			passphrase, err := getPassphraseWithConfirm(cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -199,9 +199,10 @@ func keysRecoverMnemonicCmd() *cobra.Command {
 
 func keysImportKSCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "import-ks <KEYSTORE_FILE_PATH> [ACCOUNT_NAME]",
-		Args:  cobra.RangeArgs(1, 2),
-		Short: "Import an existing keystore key",
+		Use:         "import-ks <KEYSTORE_FILE_PATH> [ACCOUNT_NAME]",
+		Annotations: ownPassphrase(),
+		Args:        cobra.RangeArgs(1, 2),
+		Short:       "Import an existing keystore key",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			userName := ""
 			if len(args) == 2 {
@@ -247,9 +248,10 @@ func keysImportKSCmd() *cobra.Command {
 
 func keysImportPKCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "import-private-key <secp256k1_PRIVATE_KEY> [ACCOUNT_NAME]",
-		Short: "Import an existing keystore key (only accept secp256k1 private keys)",
-		Args:  cobra.RangeArgs(1, 2),
+		Use:         "import-private-key <secp256k1_PRIVATE_KEY> [ACCOUNT_NAME]",
+		Annotations: ownPassphrase(),
+		Short:       "Import an existing keystore key (only accept secp256k1 private keys)",
+		Args:        cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Account names are unique across ECDSA and PQ accounts, so
 			// pick or check the name here: account.ImportFromPrivateKey
@@ -266,7 +268,7 @@ func keysImportPKCmd() *cobra.Command {
 					return err
 				}
 			}
-			passphrase, err := getPassphrase()
+			passphrase, err := getPassphraseWithConfirm(cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -288,10 +290,11 @@ func keysImportPKCmd() *cobra.Command {
 
 func keysExportPKCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "export-private-key <ACCOUNT_ADDRESS>",
-		Short:   "Export the secp256k1 private key",
-		Args:    cobra.ExactArgs(1),
-		PreRunE: validateAddress,
+		Use:         "export-private-key <ACCOUNT_ADDRESS>",
+		Annotations: ownPassphrase(),
+		Short:       "Export the secp256k1 private key",
+		Args:        cobra.ExactArgs(1),
+		PreRunE:     validateAddress,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refusePQPrivateKeyExport(addr.address); err != nil {
 				return err
@@ -308,10 +311,11 @@ func keysExportPKCmd() *cobra.Command {
 
 func keysExportKSCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "export-ks <ACCOUNT_ADDRESS> <OUTPUT_DIRECTORY>",
-		Short:   "Export the keystore file contents",
-		Args:    cobra.ExactArgs(2),
-		PreRunE: validateAddress,
+		Use:         "export-ks <ACCOUNT_ADDRESS> <OUTPUT_DIRECTORY>",
+		Annotations: ownPassphrase(),
+		Short:       "Export the keystore file contents",
+		Args:        cobra.ExactArgs(2),
+		PreRunE:     validateAddress,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			pqAcct, isPQ, err := lookupPQAccount(addr.address)
 			if err != nil {

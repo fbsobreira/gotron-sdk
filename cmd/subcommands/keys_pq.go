@@ -168,7 +168,7 @@ func addPQKey(cmd *cobra.Command, name string, scheme core.PQScheme) error {
 		return withFalconHint(err)
 	}
 	defer k.Destroy()
-	pass, err := getPassphraseWithConfirm()
+	pass, err := getPassphraseWithConfirm(cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
@@ -242,7 +242,7 @@ func importToolkitKey(cmd *cobra.Command, path, name string) error {
 		// Checked before the passphrase prompt.
 		return err
 	}
-	pass, err := getPassphraseWithConfirm()
+	pass, err := getPassphraseWithConfirm(cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
@@ -456,8 +456,9 @@ func resolvePQSigner(acct store.PQAccount) (pkgsigner.Signer, error) {
 
 func keysImportToolkitCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "import-toolkit <TOOLKIT_KEY_FILE> [ACCOUNT_NAME]",
-		Short: "Import a TRON Toolkit plaintext post-quantum key file (experimental, Nile only)",
+		Use:         "import-toolkit <TOOLKIT_KEY_FILE> [ACCOUNT_NAME]",
+		Annotations: ownPassphrase(),
+		Short:       "Import a TRON Toolkit plaintext post-quantum key file (experimental, Nile only)",
 		Long: "Import the plaintext JSON key file written by java-tron's `Toolkit.jar pq-key new` " +
 			"(FN-DSA-512 or ML-DSA-44) and store it as an encrypted keystore. " +
 			"The source file is left on disk. " + pqExperimentalNote + ".",

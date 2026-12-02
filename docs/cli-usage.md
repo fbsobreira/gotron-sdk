@@ -168,11 +168,17 @@ tronctl account sign "Hello TRON" --signer myaccount
 tronctl keys add <account-name>
 
 # Options
---passphrase             Global flag: prompt for the keystore passphrase (otherwise the default passphrase is used)
+--passphrase             Global flag: prompt for the keystore passphrase
+--passphrase-file <path> Global flag: read the keystore passphrase from a file
 
 # Example
 tronctl keys add myaccount
 ```
+
+With neither flag, commands that create a keystore (`keys add`, `recover-from-mnemonic`,
+`import-private-key`, `import-toolkit`, `add --scheme`) ask for a passphrase when run in a
+terminal. Run without a terminal, they fall back to an empty passphrase and print a warning: anyone
+with the keystore file can then decrypt it.
 
 ### Import Private Key
 
@@ -181,7 +187,7 @@ tronctl keys import-private-key <private-key> [account-name]
 tronctl keys import-ks <keystore-file> [account-name]
 
 # Options
---passphrase             Global flag: prompt for the keystore passphrase (otherwise the default passphrase is used)
+--passphrase             Global flag: prompt for the keystore passphrase
 --quiet                  Do not print the imported account name
 
 # Example
