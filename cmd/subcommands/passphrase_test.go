@@ -155,15 +155,19 @@ func TestKeysAddPQWarnsWithoutTerminal(t *testing.T) {
 func TestRootDoesNotPromptForOwnPassphraseCommands(t *testing.T) {
 	pqTestEnv(t, "unused")
 	t.Setenv("TRONCTL_KS_DIR", "")
+	t.Setenv("TRONCTL_SIGNER", "") // the pre-run resolves it before the skip
 	setPassphraseFlags(t, "", false)
 	reads := stubTerminal(t, false, "pw", "pw")
 
 	prevRT, prevConn, prevNode := *rt, conn, node
+	prevSigner, prevSignerAddr := signer, signerAddress
+	signer = ""
 	t.Cleanup(func() {
 		if rt.Conn != nil && rt.Conn != prevRT.Conn {
 			rt.Conn.Stop()
 		}
 		*rt, conn, node = prevRT, prevConn, prevNode
+		signer, signerAddress = prevSigner, prevSignerAddr
 		RootCmd.SetArgs(nil)
 		RootCmd.SetOut(nil)
 		RootCmd.SetErr(nil)
