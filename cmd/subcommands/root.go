@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -82,6 +83,10 @@ var (
 			}
 			signerAddress = rt.SignerAddress
 
+			// A command that reads its own passphrase would otherwise prompt twice.
+			if readsOwnPassphrase(cmd) {
+				return nil
+			}
 			var err error
 			rt.Passphrase, err = getPassphrase()
 			if err != nil {
@@ -377,11 +382,37 @@ func getPassphrase() (string, error) {
 	}
 }
 
-// getPassphraseWithConfirm fetches the correct passphrase depending on if a file is
-// available to read from or if the user wants to enter in their own passphrase.
-// Otherwise, just use the default passphrase. Passphrase requires a confirmation
-func getPassphraseWithConfirm() (string, error) {
-	if passphraseFilePath != "" {
+// Overridden in tests, where stdin is never a terminal.
+var (
+	stdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+	readPassword    = func() ([]byte, error) { return term.ReadPassword(int(os.Stdin.Fd())) }
+)
+
+// ownPassphraseAnnotation marks a command that reads its own passphrase,
+// so PersistentPreRunE does not prompt for one first.
+const ownPassphraseAnnotation = "tronctl/own-passphrase"
+
+// ownPassphrase returns the Annotations for such a command.
+func ownPassphrase() map[string]string {
+	return map[string]string{ownPassphraseAnnotation: "true"}
+}
+
+func readsOwnPassphrase(cmd *cobra.Command) bool {
+	return cmd.Annotations[ownPassphraseAnnotation] == "true"
+}
+
+// emptyPassphraseWarning is printed when a new keystore gets an empty passphrase.
+const emptyPassphraseWarning = "Warning: the new keystore has an empty passphrase; anyone with the file " +
+	"can decrypt it. Use --passphrase or --passphrase-file to set one.\n"
+
+// getPassphraseWithConfirm returns the passphrase for a new keystore: from
+// --passphrase-file, or prompted with confirmation. Without either flag it
+// prompts on a terminal and otherwise uses the empty default. An empty
+// passphrase is allowed, with a warning on errW.
+func getPassphraseWithConfirm(errW io.Writer) (string, error) {
+	var pw string
+	switch {
+	case passphraseFilePath != "":
 		if _, err := os.Stat(passphraseFilePath); os.IsNotExist(err) {
 			return "", fmt.Errorf("passphrase file not found at `%s`", passphraseFilePath)
 		}
@@ -389,27 +420,31 @@ func getPassphraseWithConfirm() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		pw := strings.TrimSuffix(string(dat), "\n")
-		return pw, nil
-	} else if userProvidesPassphrase {
-		fmt.Println("Enter passphrase:")
-		pass, err := term.ReadPassword(int(os.Stdin.Fd()))
+		pw = strings.TrimSuffix(string(dat), "\n")
+	case userProvidesPassphrase || stdinIsTerminal():
+		// Prompts go to errW, so they stay visible when stdout is redirected.
+		_, _ = fmt.Fprintln(errW, "Enter passphrase:")
+		pass, err := readPassword()
 		if err != nil {
 			return "", err
 		}
-		fmt.Println("Repeat the passphrase:")
-		repeatPass, err := term.ReadPassword(int(os.Stdin.Fd()))
+		_, _ = fmt.Fprintln(errW, "Repeat the passphrase:")
+		repeatPass, err := readPassword()
 		if err != nil {
 			return "", err
 		}
 		if string(repeatPass) != string(pass) {
 			return "", errors.New("passphrase does not match")
 		}
-		fmt.Println("") // provide feedback when passphrase is entered.
-		return string(repeatPass), nil
-	} else {
-		return c.DefaultPassphrase, nil
+		_, _ = fmt.Fprintln(errW) // provide feedback when passphrase is entered.
+		pw = string(repeatPass)
+	default:
+		pw = c.DefaultPassphrase
 	}
+	if pw == "" {
+		_, _ = color.New(color.FgRed).Fprint(errW, emptyPassphraseWarning)
+	}
+	return pw, nil
 }
 
 // configGate returns configErr for a command that reads the config, and nil
