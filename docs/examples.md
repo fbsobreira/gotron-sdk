@@ -981,8 +981,8 @@ type ResourceManager struct {
 }
 
 func NewResourceManager(nodeURL, privateKeyHex string) (*ResourceManager, error) {
-	client := client.NewGrpcClient(nodeURL)
-	err := client.Start()
+	c := client.NewGrpcClient(nodeURL)
+	err := c.Start(client.GRPCInsecure())
 	if err != nil {
 		return nil, err
 	}
@@ -995,7 +995,7 @@ func NewResourceManager(nodeURL, privateKeyHex string) (*ResourceManager, error)
 	addr := address.BTCECPubkeyToAddress(privateKey.PubKey())
 
 	return &ResourceManager{
-		client:     client,
+		client:     c,
 		privateKey: privateKey.ToECDSA(),
 		address:    addr,
 	}, nil
@@ -1024,10 +1024,10 @@ func (rm *ResourceManager) GetResourceInfo() error {
 	return nil
 }
 
+// FreezeForEnergy stakes TRX for energy. The amount is in sun (1 TRX = 1,000,000 sun).
 func (rm *ResourceManager) FreezeForEnergy(amount int64) error {
-	tx, err := rm.client.FreezeBalance(
+	tx, err := rm.client.FreezeBalanceV2(
 		rm.address.String(),
-		"", // no delegate
 		core.ResourceCode_ENERGY,
 		amount,
 	)
@@ -1035,7 +1035,11 @@ func (rm *ResourceManager) FreezeForEnergy(amount int64) error {
 		return err
 	}
 
-	signedTx, _ := transaction.SignTransactionECDSA(tx.Transaction, rm.privateKey)
+	signedTx, err := transaction.SignTransactionECDSA(tx.Transaction, rm.privateKey)
+	if err != nil {
+		return err
+	}
+
 	result, err := rm.client.Broadcast(signedTx)
 	if err != nil {
 		return err
@@ -1046,10 +1050,12 @@ func (rm *ResourceManager) FreezeForEnergy(amount int64) error {
 		return fmt.Errorf("failed to freeze balance: %s", result.Message)
 	}
 
-	fmt.Printf("Frozen %d sun for energy: %x\n", tx.Txid)
+	fmt.Printf("Frozen %d sun for energy: %x\n", amount, tx.Txid)
 	return nil
 }
 
+// DelegateEnergy lends the energy of staked TRX to another address. The amount is
+// the staked TRX in sun, not a number of energy units.
 func (rm *ResourceManager) DelegateEnergy(to string, amount int64) error {
 	toAddr, err := address.Base58ToAddress(to)
 	if err != nil {
@@ -1068,7 +1074,11 @@ func (rm *ResourceManager) DelegateEnergy(to string, amount int64) error {
 		return err
 	}
 
-	signedTx, _ := transaction.SignTransactionECDSA(tx.Transaction, rm.privateKey)
+	signedTx, err := transaction.SignTransactionECDSA(tx.Transaction, rm.privateKey)
+	if err != nil {
+		return err
+	}
+
 	result, err := rm.client.Broadcast(signedTx)
 	if err != nil {
 		return err
@@ -1079,7 +1089,7 @@ func (rm *ResourceManager) DelegateEnergy(to string, amount int64) error {
 		return fmt.Errorf("failed to delegate energy: %s", result.Message)
 	}
 
-	fmt.Printf("Delegated %d energy to %s: %x\n", amount, to, tx.Txid)
+	fmt.Printf("Delegated the energy of %d staked sun to %s: %x\n", amount, to, tx.Txid)
 	return nil
 }
 ```
